@@ -1,0 +1,11 @@
+{
+  "name": "authservice",
+  "version": "1.0.0",
+  "description": "An authentication service that can handle upto 10000 request per second",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "Manprabesh Boruah",
+  "license": "ISC"
+}
