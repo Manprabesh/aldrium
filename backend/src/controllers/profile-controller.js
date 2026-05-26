@@ -7,103 +7,7 @@ import Interest from "../models/interest.model.js";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-
-export const embedVector = async (req, res) => {
-  try {
-    const interest = ["Casual conversations", "Dating"];
-
-    // Filter matching labels
-    const label = interest.flatMap(i =>
-      normalizedData.filter(item => item.label === i)
-    );
-
-    const client = getChromaClient();
-
-    const collection = await client.getOrCreateCollection({
-      name: "interest",
-    });
-    console.log("labelling", label);
-
-    // --- Generate embeddings in parallel ---
-    const embeddings = await Promise.all(
-      label.map(item => getVectorEmbedding("User interested in finding a startup cofounder or business partner. User interested in startups and entrepreneurship ecosystem. User interested in books literature and reading. User interested in artificial intelligence and machine learning within technology"))
-    );
-
-    // --- Prepare data for Chroma ---
-    const ids = label.map((_, index) => `interest_${index}`);
-    const documents = label.map(item => item.normalized);
-
-    const data = await collection.upsert({
-      ids,
-      embeddings,     // already array of arrays
-      documents,      // array of strings
-    });
-    console.log("data", data)
-
-    return res.json({
-      success: true,
-      inserted: ids.length,
-    });
-
-  } catch (error) {
-    console.error("error in vector embedding", error);
-
-    return res.status(500).json({
-      message: "Embedding failed",
-    });
-  }
-};
-
-
-// export const queryVector = async (req, res) => {
-//   try {
-//     // const query = "User interested in casual conversations and informal social interactions under exploring"
-//     const query = "User interested in finding a startup cofounder or business partner User interested in startups and entrepreneurship ecosystem User interested in books literature and reading User interested in artificial intelligence and machine learning within technology"
-
-//     // --- Validation ---
-//     if (!query || typeof query !== "string") {
-//       return res.status(400).json({
-//         message: "Query must be a non-empty string",
-//       });
-//     }
-
-//     const client = getChromaClient();
-
-//     const collection = await client.getOrCreateCollection({
-//       name: "interest",
-//     });
-
-//     // --- Convert query to embedding ---
-//     const queryEmbedding = await getVectorEmbedding(query);
-//     console.log("query embedding",queryEmbedding)
-//     // --- Query Chroma ---
-//     const results = await collection.query({
-//       queryEmbeddings: [queryEmbedding],
-//       nResults: 5, // top matches
-//     });
-
-//     console.log("all users", results)
-//     // --- Format response ---
-//     const formatted = results.ids[0].map((id, index) => ({
-//       id,
-//       document: results.documents[0][index],
-//       distance: results.distances[0][index],
-//     }));
-
-//     return res.status(200).json({
-//       success: true,
-//       results: formatted,
-//     });
-
-//   } catch (error) {
-//     console.error("Error in queryVector:", error);
-
-//     return res.status(500).json({
-//       message: "Query failed",
-//     });
-//   }
-// };
-
+// -----Sample data ------
 const usersData = {
   username: "manprabesh",
   email: "manprabesh@gmail.com",
@@ -120,36 +24,34 @@ export const createUser = async (req, res) => {
 
   try {
 
+    const {username, email, bio, interests} = req.body;
+
+    console.log("username", username)
+    console.log("email", email)
+    console.log("interests", interests);
+    if(!username || !email || !interests){
+      console.log(req.body)
+      return res.status(500).json({message:"Missing credentials", success:false});
+    }
+
     const client = getChromaClient();
 
-    // await User.deleteMany();
-    // await client.deleteCollection({
-    //   name: "interest"
-    // });
     const collection = await client.getOrCreateCollection({
       name: "interest",
     });
-    // ---------- Dummy Data ----------
+
     const createdUsers = [];
 
-
-    // -----------------------------------
-    // Get Interest Documents
-    // -----------------------------------
     const interestDocs = await Interest.find({
-      label: { $in: usersData.interests }
+      label: { $in: interests }
     });
 
-    // -----------------------------------
-    // Skip Invalid Interests
-    // -----------------------------------
     if (
-      interestDocs.length !== usersData.interests.length
+      interestDocs.length !== interests.length
     ) {
       console.log(
-        `Invalid interests for ${userData.username}`
+        `Invalid interests for ${username}`
       );
-
 
     }
 
@@ -171,7 +73,7 @@ export const createUser = async (req, res) => {
     // Combined Text
     // -----------------------------------
     const combinedText = `
-        ${usersData.bio}
+        ${bio}
 
         ${embeddingText.join(", ")}
       `;
@@ -186,9 +88,9 @@ export const createUser = async (req, res) => {
     // Create User
     // -----------------------------------
     const user = await User.create({
-      username: usersData.username,
-      email: usersData.email,
-      bio: usersData.bio,
+      username: username,
+      email: email,
+      bio: bio,
       interests: interestIds,
       embeddingText
     });
