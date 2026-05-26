@@ -22,6 +22,15 @@ const userSchema = new mongoose.Schema({
     default: ""
   },
 
+  profilePhotoURL:{
+   fileName:{
+    type:String,
+   },
+   URL:{
+    type:String
+   }
+  },
+  
   interests: [
     {
       type: mongoose.Schema.Types.ObjectId,
