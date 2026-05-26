@@ -1,6 +1,12 @@
 import normalizedData from "../../data-normalization.js";
 import { getVectorEmbedding } from "../config/embedding.js";
 import { getChromaClient } from "../config/chroma.js";
+import aws_config from "../config/awsS3.js";
+import User from "../models/user.model.js";
+import Interest from "../models/interest.model.js";
+import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
 
 export const embedVector = async (req, res) => {
   try {
@@ -16,6 +22,7 @@ export const embedVector = async (req, res) => {
     const collection = await client.getOrCreateCollection({
       name: "interest",
     });
+    console.log("labelling", label);
 
     // --- Generate embeddings in parallel ---
     const embeddings = await Promise.all(
@@ -96,112 +103,26 @@ export const embedVector = async (req, res) => {
 //     });
 //   }
 // };
-import User from "../models/user.model.js";
-import Interest from "../models/interest.model.js";
-const usersData = [
-  {
-    username: "manprabesh",
-    email: "manprabesh@gmail.com",
-    bio: "Building an AI startup and looking for ambitious people",
-    interests: [
-      "AI & Machine Learning",
-      "Cofounder",
-      "Startup ecosystem",
-      "Books & Literature"
-    ]
-  },
 
-  {
-    username: "alex",
-    email: "alex@gmail.com",
-    bio: "Full stack developer building SaaS products",
-    interests: [
-      "Web Development",
-      "Startup ecosystem",
-      "Business brainstorming",
-      "Open Source"
-    ]
-  },
-
-  {
-    username: "sarah",
-    email: "sarah@gmail.com",
-    bio: "Love psychology, books and deep conversations",
-    interests: [
-      "Philosophical talks",
-      "Books & Literature",
-      "Mindfulness",
-      "Deep friendships"
-    ]
-  },
-
-  {
-    username: "john",
-    email: "john@gmail.com",
-    bio: "Cybersecurity researcher and low level programmer",
-    interests: [
-      "Cybersecurity",
-      "Open Source",
-      "Industry peers",
-      "Collaborative projects"
-    ]
-  },
-
-  {
-    username: "emma",
-    email: "emma@gmail.com",
-    bio: "Designer interested in startups and creativity",
-    interests: [
-      "Product Design",
-      "Art & Design",
-      "Startups & VC",
-      "Creative projects"
-    ]
-  },
-
-  {
-    username: "michael",
-    email: "michael@gmail.com",
-    bio: "Entrepreneur exploring Web3 and innovation",
-    interests: [
-      "Blockchain & Web3",
-      "Startups & VC",
-      "Business brainstorming",
-      "Future of Work"
-    ]
-  },
-
-  {
-    username: "olivia",
-    email: "olivia@gmail.com",
-    bio: "Writer who enjoys meaningful conversations",
-    interests: [
-      "Writing & Poetry",
-      "Philosophical talks",
-      "Casual conversations",
-      "Friendship first"
-    ]
-  },
-
-  {
-    username: "daniel",
-    email: "daniel@gmail.com",
-    bio: "Focused on discipline and personal growth",
-    interests: [
-      "Self-improvement",
-      "Healthy habits",
-      "Accountability partner",
-      "Mindfulness"
-    ]
-  }
-];
+const usersData = {
+  username: "manprabesh",
+  email: "manprabesh@gmail.com",
+  bio: "Building an AI startup and looking for ambitious people",
+  interests: [
+    "AI & Machine Learning",
+    "Cofounder",
+    "Startup ecosystem",
+    "Books & Literature"
+  ]
+}
 
 export const createUser = async (req, res) => {
 
   try {
+
     const client = getChromaClient();
 
-    await User.deleteMany();
+    // await User.deleteMany();
     // await client.deleteCollection({
     //   name: "interest"
     // });
@@ -211,79 +132,78 @@ export const createUser = async (req, res) => {
     // ---------- Dummy Data ----------
     const createdUsers = [];
 
-    for (const userData of usersData) {
 
-      // -----------------------------------
-      // Get Interest Documents
-      // -----------------------------------
-      const interestDocs = await Interest.find({
-        label: { $in: userData.interests }
-      });
+    // -----------------------------------
+    // Get Interest Documents
+    // -----------------------------------
+    const interestDocs = await Interest.find({
+      label: { $in: usersData.interests }
+    });
 
-      // -----------------------------------
-      // Skip Invalid Interests
-      // -----------------------------------
-      if (
-        interestDocs.length !== userData.interests.length
-      ) {
-        console.log(
-          `Invalid interests for ${userData.username}`
-        );
-
-        continue;
-      }
-
-      // -----------------------------------
-      // Interest IDs
-      // -----------------------------------
-      const interestIds = interestDocs.map(
-        (interest) => interest._id
+    // -----------------------------------
+    // Skip Invalid Interests
+    // -----------------------------------
+    if (
+      interestDocs.length !== usersData.interests.length
+    ) {
+      console.log(
+        `Invalid interests for ${userData.username}`
       );
 
-      // -----------------------------------
-      // Embedding Text
-      // -----------------------------------
-      const embeddingText = interestDocs.map(
-        (interest) => interest.embeddingText
-      );
 
-      // -----------------------------------
-      // Combined Text
-      // -----------------------------------
-      const combinedText = `
-        ${userData.bio}
+    }
+
+    // -----------------------------------
+    // Interest IDs
+    // -----------------------------------
+    const interestIds = interestDocs.map(
+      (interest) => interest._id
+    );
+
+    // -----------------------------------
+    // Embedding Text
+    // -----------------------------------
+    const embeddingText = interestDocs.map(
+      (interest) => interest.embeddingText
+    );
+
+    // -----------------------------------
+    // Combined Text
+    // -----------------------------------
+    const combinedText = `
+        ${usersData.bio}
 
         ${embeddingText.join(", ")}
       `;
 
-      // -----------------------------------
-      // Generate Embedding
-      // -----------------------------------
-      const embedding =
-        await getVectorEmbedding(combinedText);
+    // -----------------------------------
+    // Generate Embedding
+    // -----------------------------------
+    const embedding =
+      await getVectorEmbedding(combinedText);
 
-      // -----------------------------------
-      // Create User
-      // -----------------------------------
-      const user = await User.create({
-        username: userData.username,
-        email: userData.email,
-        bio: userData.bio,
-        interests: interestIds,
-        embeddingText
-      });
+    // -----------------------------------
+    // Create User
+    // -----------------------------------
+    const user = await User.create({
+      username: usersData.username,
+      email: usersData.email,
+      bio: usersData.bio,
+      interests: interestIds,
+      embeddingText
+    });
 
-      // -----------------------------------
-      // Store In ChromaDB
-      // -----------------------------------
-      await collection.upsert({
-        ids: [user._id.toString()],
-        embeddings: [embedding],
-        documents: [combinedText]
-      });
+    // -----------------------------------
+    // Store In ChromaDB
+    // -----------------------------------
+    await collection.upsert({
+      ids: [user._id.toString()],
+      embeddings: [embedding],
+      documents: [combinedText]
+    });
 
-      createdUsers.push(user);
-    }
+    createdUsers.push(user);
+
 
     return res.status(201).json({
       success: true,
@@ -302,9 +222,8 @@ export const createUser = async (req, res) => {
   }
 };
 
-
-
-export const queryVector = async (req, res) => {
+//query user
+export const queryUser = async (req, res) => {
 
   try {
 
@@ -312,8 +231,8 @@ export const queryVector = async (req, res) => {
     // const {
     //   query
     // } = req.body;
-    const query = "Looking for AI startup cofounder who loves book"
-
+    // const query = "User interested in philosophical discussions and deep thinking under exploring"
+    const query = req.query.query;
     if (!query || typeof query !== "string") {
       return res.status(400).json({
         success: false,
@@ -329,22 +248,20 @@ export const queryVector = async (req, res) => {
         name: "interest"
       });
 
-    const queryEmbedding =
-      await getVectorEmbedding(query);
+    const queryEmbedding = await getVectorEmbedding(query);
 
     // -----------------------------------
     // Query Chroma
     // -----------------------------------
-    const results =
-      await collection.query({
+    const results = await collection.query({
 
-        queryEmbeddings: [
-          queryEmbedding
-        ],
+      queryEmbeddings: [
+        queryEmbedding
+      ],
 
-        nResults: 10
+      nResults: 10
 
-      });
+    });
 
     // -----------------------------------
     // Candidate IDs
@@ -379,32 +296,28 @@ export const queryVector = async (req, res) => {
         // -----------------------------
         // Vector Distance
         // -----------------------------
-        const distance =
-          results.distances[0][index];
+        const distance = results.distances[0][index];
 
         // -----------------------------
         // Semantic Score
         // -----------------------------
-        let semanticScore =
-          1 - distance;
+        let semanticScore = 1 - distance;
 
         // -----------------------------
         // Clamp Between 0 and 1
         // -----------------------------
-        semanticScore =
-          Math.max(
-            0,
-            Math.min(semanticScore, 1)
-          );
+        semanticScore = Math.max(
+          0,
+          Math.min(semanticScore, 1)
+        );
 
         // -----------------------------
         // Convert To Percentage
         // -----------------------------
-        const matchPercentage =
-          Number(
-            (semanticScore * 100)
-              .toFixed(2)
-          );
+        const matchPercentage = Number(
+          (semanticScore * 100)
+            .toFixed(2)
+        );
 
         // -----------------------------
         // Response Object
@@ -438,7 +351,7 @@ export const queryVector = async (req, res) => {
         a.matchPercentage
 
     );
-    console.log("ranked users",rankedUsers)
+    console.log("ranked users", rankedUsers)
 
     // -----------------------------------
     // Response
@@ -468,6 +381,145 @@ export const queryVector = async (req, res) => {
 
       message: "Query failed"
 
+    });
+  }
+};
+
+//GET PUT URL 
+export const uploadProfileImg = async (req, res) => {
+  try {
+    /**
+     * key = userId+fileName
+     */
+    const { email } = req.body;
+    const user = await User.findOne({ email })
+    if (!user) {
+      return res.status(404).json({ message: "No user found", sucess: false })
+    }
+
+    const key = req.body.fileName;
+    const { contentType } = req.body;
+
+    if (!key || !contentType) {
+      return res.status(400).json({ message: "Missing credentials", status: false })
+    }
+
+    let file = key + user._id;
+    async function uploadImg(key, contentType) {
+      file = key + user._id;
+
+      const command = new PutObjectCommand({
+        Bucket: 'aldriums',
+        Key: `profile_pictures/${file}`,
+        ContentType: `${contentType}`
+      })
+      const url = await getSignedUrl(await aws_config(), command);
+      console.log("the url", url);
+      return url
+    }
+
+    console.log(" the user", user)
+    user.profilePhotoURL.fileName = file;
+    await user.save();
+
+    const url = await uploadImg(file, contentType);
+    console.log("url", url)
+
+    return res.status(200).json({ message: "URL created", success: true, url })
+  } catch (error) {
+    console.error("Error while creating Put Command", error);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
+}
+
+
+//save avatar to Db
+export const saveImgToDB = async (req, res) => {
+  try {
+    const { userId } = req.body;
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ message: "No user found", sucess: false })
+    }
+    console.log("file name", user.profilePhotoURL.fileName)
+
+    const command = new GetObjectCommand({
+      Bucket: "aldriums",
+      Key: `profile_pictures/${user.profilePhotoURL.fileName}`,
+    });
+    const url = await getSignedUrl(await aws_config(), command);
+
+    console.log("file url --> ", url)
+    // Validation
+    if (!url || !userId) {
+      return res.status(400).json({
+        success: false,
+        message: "Image URL and userId are required"
+      });
+    }
+
+
+    // Update profile image
+    user.profilePhotoURL.URL = url;
+    // Save changes
+    await user.save();
+
+    // Response
+    return res.status(200).json({
+      success: true,
+      message: "Profile image updated successfully",
+      data: {
+        url: url
+      }
+    });
+
+  } catch (error) {
+    console.error("Save image error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error"
+    });
+  }
+};
+
+//GET avatar URL from db
+export const getProfileImage = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    // Validate userId
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: "User ID is required"
+      });
+    }
+
+    // Find user
+    const user = await User.findById(userId).select("profilePhotoURL");
+    console.log("the user", user);
+    // Check user exists
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found"
+      });
+    }
+
+    // Return image URL
+    return res.status(200).json({
+      success: true,
+      avatarURL: user.profilePhotoURL.URL
+    });
+
+  } catch (error) {
+    console.error("Get profile image error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error"
     });
   }
 };
