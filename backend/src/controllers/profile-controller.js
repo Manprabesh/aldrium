@@ -24,14 +24,19 @@ export const createUser = async (req, res) => {
 
   try {
 
-    const {username, email, bio, interests} = req.body;
+    // const {username, email, bio, interests} = req.body;
+
+    const username = req.body.userName;
+    const email = req.body.email;
+    const interests = req.body.interest;
+    const bio = req.body.bio;
 
     console.log("username", username)
     console.log("email", email)
     console.log("interests", interests);
-    if(!username || !email || !interests){
+    if (!username || !email || !interests) {
       console.log(req.body)
-      return res.status(500).json({message:"Missing credentials", success:false});
+      return res.status(500).json({ message: "Missing credentials", success: false });
     }
 
     const client = getChromaClient();
@@ -92,7 +97,8 @@ export const createUser = async (req, res) => {
       email: email,
       bio: bio,
       interests: interestIds,
-      embeddingText
+      embeddingText,
+      isVerified: true
     });
 
     // -----------------------------------
@@ -104,13 +110,14 @@ export const createUser = async (req, res) => {
       documents: [combinedText]
     });
 
-    createdUsers.push(user);
+    // createdUsers.push(user);
 
+    console.log("user creatded", user)
 
     return res.status(201).json({
       success: true,
-      count: createdUsers.length,
-      users: createdUsers
+      id: user._id,
+      message: "user profile created"
     });
 
   } catch (error) {
@@ -293,6 +300,7 @@ export const uploadProfileImg = async (req, res) => {
     /**
      * key = userId+fileName
      */
+    console.log("body", req.body);
     const { email } = req.body;
     const user = await User.findOne({ email })
     if (!user) {
@@ -306,13 +314,16 @@ export const uploadProfileImg = async (req, res) => {
       return res.status(400).json({ message: "Missing credentials", status: false })
     }
 
-    let file = key + user._id;
+    let file = user._id + key;
+    console.log("fff", file)
+
     async function uploadImg(key, contentType) {
-      file = key + user._id;
+      // file = user._id + key;
+      console.log("fuck it", file)
 
       const command = new PutObjectCommand({
         Bucket: 'aldriums',
-        Key: `profile_pictures/${file}`,
+        Key: `profile_pictures/${key}`,
         ContentType: `${contentType}`
       })
       const url = await getSignedUrl(await aws_config(), command);
@@ -425,3 +436,17 @@ export const getProfileImage = async (req, res) => {
     });
   }
 };
+
+export const checkProfile = async (req, res) => {
+  try {
+    const { email } = req.body;
+    const user = await User.findOne({ email });
+    if (!user.isVerified) {
+      return res.status(400).json({ message: "Profile not completed", success: false });
+    }
+    return res.status(200).json({ message: "Profile completed", success: true });
+  } catch (error) {
+    console.log("error in checking profile", error);
+    return res.status(500).json({ message: "Internal server error", success: false });
+  }
+}
