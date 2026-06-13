@@ -8,9 +8,10 @@ dotenv.config();
 
 const seedInterests = async () => {
   try {
-
+    
     // ---------- DB Connection ----------
     await mongoose.connect(process.env.MONGO_URI);
+    await Interest.deleteMany()
 
     console.log("MongoDB connected");
 
