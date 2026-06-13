@@ -14,7 +14,7 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: true,
     unique: true,
-    lowercase: true
+    // lowercase: true
   },
 
   bio: {
@@ -22,15 +22,15 @@ const userSchema = new mongoose.Schema({
     default: ""
   },
 
-  profilePhotoURL:{
-   fileName:{
-    type:String,
-   },
-   URL:{
-    type:String
-   }
+  profilePhotoURL: {
+    fileName: {
+      type: String,
+    },
+    URL: {
+      type: String
+    }
   },
-  
+
   interests: [
     {
       type: mongoose.Schema.Types.ObjectId,
@@ -44,12 +44,17 @@ const userSchema = new mongoose.Schema({
   },
 
   embeddingText: {
-    type:[ String],
+    type: [String],
     default: ""
+  },
+
+  isVerified: {
+    type: Boolean,
+    default: false,
   }
 
 }, {
   timestamps: true
 });
 
-export default mongoose.model("User", userSchema);
+export default mongoose.model("UserProfile", userSchema);
