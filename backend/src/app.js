@@ -10,6 +10,8 @@ app.use(cors());
 
 import profileRouter from "./routers/profile-router.js";
 app.use("/api/v1",profileRouter);
+import followingRouter from "./routers/following-router.js";
+app.use("/api/v1",followingRouter);
 
 // --- Global Error Handler ---
 app.use((err, req, res, next) => {
