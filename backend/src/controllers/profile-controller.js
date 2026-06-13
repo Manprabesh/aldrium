@@ -34,6 +34,7 @@ export const createUser = async (req, res) => {
     console.log("username", username)
     console.log("email", email)
     console.log("interests", interests);
+    console.log("--", req.body)
     if (!username || !email || !interests) {
       console.log(req.body)
       return res.status(500).json({ message: "Missing credentials", success: false });
@@ -135,13 +136,15 @@ export const createUser = async (req, res) => {
 export const queryUser = async (req, res) => {
 
   try {
-
+    const userId = req.params.id;
+    console.log("user id", userId)
 
     // const {
     //   query
     // } = req.body;
     // const query = "User interested in philosophical discussions and deep thinking under exploring"
     const query = req.query.query;
+    console.log("quer user",query)
     if (!query || typeof query !== "string") {
       return res.status(400).json({
         success: false,
@@ -157,8 +160,11 @@ export const queryUser = async (req, res) => {
         name: "interest"
       });
 
+      console.log("collection ------->",collection)
+
     const queryEmbedding = await getVectorEmbedding(query);
 
+    console.log("query embedding",queryEmbedding)
     // -----------------------------------
     // Query Chroma
     // -----------------------------------
@@ -227,13 +233,21 @@ export const queryUser = async (req, res) => {
           (semanticScore * 100)
             .toFixed(2)
         );
+        console.log("userid", userId)
 
+        const alreadyFollowing =
+          user.followers.includes(
+            userId
+          );
+
+        console.log("user", user.followers)
         // -----------------------------
         // Response Object
         // -----------------------------
         return {
 
           id: user._id,
+          email: user.email,
 
           name: user.username,
 
@@ -243,7 +257,14 @@ export const queryUser = async (req, res) => {
 
           semanticScore,
 
-          matchPercentage
+          matchPercentage,
+
+          following: alreadyFollowing,
+
+          followersCount: user.followersCount,
+          followingCount: user.followingCount,
+          followers: user.followers,
+          avatar: "https://aldriums.s3.ap-south-1.amazonaws.com/profile_pictures/6a1e1ce275c1fe8b74b1c05d37c2c691-3d65-4ae7-b4db-b1b1c63b98e2.jpeg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=AKIA5JMSUPVM5W3DUGYN%2F20260602%2Fap-south-1%2Fs3%2Faws4_request&X-Amz-Date=20260602T020648Z&X-Amz-Expires=900&X-Amz-Signature=24abf6d52730fd5e58cb6c132c0731ef7e3e6e37ab99b2384d249e8b6367c819&X-Amz-SignedHeaders=host&x-amz-checksum-mode=ENABLED&x-id=GetObject"
 
         };
 
@@ -350,7 +371,7 @@ export const uploadProfileImg = async (req, res) => {
 export const saveImgToDB = async (req, res) => {
   try {
     const { userId } = req.body;
-    const user = await User.findById(userId);
+    const user = await User.findOne({ email: userId });
 
     if (!user) {
       return res.status(404).json({ message: "No user found", sucess: false })
@@ -440,6 +461,7 @@ export const getProfileImage = async (req, res) => {
 export const checkProfile = async (req, res) => {
   try {
     const { email } = req.body;
+    console.log("incoming verifcation", email)
     const user = await User.findOne({ email });
     if (!user.isVerified) {
       return res.status(400).json({ message: "Profile not completed", success: false });
@@ -450,3 +472,89 @@ export const checkProfile = async (req, res) => {
     return res.status(500).json({ message: "Internal server error", success: false });
   }
 }
+
+export const getUserProfile = async (req, res) => {
+
+  try {
+
+    const { userMail } = req.params;
+    console.log("usueriidd", userMail)
+
+    // -----------------------------
+    // Validation
+    // -----------------------------
+    if (!userMail) {
+
+      return res.status(400).json({
+        success: false,
+        message: "User ID is required"
+      });
+    }
+
+    // -----------------------------
+    // Find User
+    // -----------------------------
+    const user = await User.findOne({ email: userMail })
+      .populate("interests");
+    console.log(user.followersCount)
+    console.log(user.followingCount)
+
+    // const isFollowing = user.
+    // -----------------------------
+    // User Not Found
+    // -----------------------------
+    if (!user) {
+
+      return res.status(404).json({
+        success: false,
+        message: "User not found"
+      });
+    }
+
+    // -----------------------------
+    // Response
+    // -----------------------------
+    return res.status(200).json({
+
+      success: true,
+
+      profile: {
+
+        id: user._id,
+
+        userName: user.username,
+
+        email: user.email,
+
+        bio: user.bio,
+
+        interests: user.interests.map(
+          (interest) => interest.label
+        ),
+
+        profilePhotoURL:
+          user.profilePhotoURL?.URL || null,
+
+        isVerified:
+          user.isVerified,
+
+        createdAt: user.createdAt,
+      }
+    });
+
+  } catch (error) {
+
+    console.error(
+      "Get User Profile Error:",
+      error
+    );
+
+    return res.status(500).json({
+
+      success: false,
+
+      message:
+        "Internal server error"
+    });
+  }
+};
