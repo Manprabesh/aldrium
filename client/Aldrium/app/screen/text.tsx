@@ -14,8 +14,17 @@ import {
   Dimensions,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
-
+import { io } from "socket.io-client";
 const { width } = Dimensions.get("window");
+const socket = io(
+  "http://10.221.212.191:3000",
+  {
+    transports: ["websocket"],
+  }
+);
+
+import axios from "axios";
+
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -92,11 +101,11 @@ function DateSeparator({ label }: { label: string }) {
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-
+import { userData } from "@/store/user";
 export default function ChatPanel() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  console.log("params",params)
+  console.log("params", params)
 
   const name = (params.name as string) || "User";
   const avatar = (params.avatar as string) || "";
@@ -108,9 +117,218 @@ export default function ChatPanel() {
   const flatRef = useRef<FlatList>(null);
 
   const headerFade = useRef(new Animated.Value(0)).current;
+  const currentUserId = userData((s) => s.user.email);
+  console.log("current user", currentUserId)
+  const receiverId = params.id as string;
+  console.log("receiver", receiverId)
+
+  const fetchMessages = async () => {
+    console.log("fetch message")
+    try {
+
+      const response =
+        await axios.get(
+          `http://10.221.212.191:3000/api/v1/${currentUserId}/${receiverId}`
+        );
+        console.log("response",response)
+
+      const formattedMessages =
+        response.data.messages.map(
+          (msg: any) => {
+
+            return {
+
+              id: msg._id,
+
+              text: msg.text,
+
+              fromMe:
+                msg.senderId ===
+                currentUserId,
+
+              time:
+                new Date(
+                  msg.createdAt
+                ).toLocaleTimeString(
+                  [],
+                  {
+                    hour: "2-digit",
+                    minute:
+                      "2-digit",
+                  }
+                ),
+
+              status:
+                msg.seen
+                  ? "read"
+                  : msg.delivered
+                    ? "delivered"
+                    : "sent",
+
+            };
+
+          }
+        );
+
+      setMessages(
+        formattedMessages
+      );
+
+      setTimeout(() => {
+
+        flatRef.current
+          ?.scrollToEnd({
+            animated: false,
+          });
+
+      }, 100);
+
+    } catch (err) {
+
+      console.log(
+        "FETCH MESSAGE ERROR:",
+        err
+      );
+
+    }
+
+  };
+
+
 
   useEffect(() => {
-    Animated.timing(headerFade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+
+    Animated.timing(headerFade, {
+      toValue: 1,
+      duration: 400,
+      useNativeDriver: true,
+    }).start();
+
+    // register socket user
+    socket.emit(
+      "register",
+      currentUserId
+    );
+    fetchMessages()
+    // receive messages
+    socket.on(
+      "private_message",
+      (data) => {
+        const isCurrentChat = (data.senderId === receiverId && data.receiverId === currentUserId) ||
+
+          (data.senderId === currentUserId
+
+            &&
+
+            data.receiverId ===
+            receiverId
+          );
+        const incomingMessage: Message = {
+          id: data.id,
+          text:
+            data.message,
+
+          fromMe: data.senderId === currentUserId,
+
+          time:
+            new Date(
+              data.createdAt
+            ).toLocaleTimeString(
+              [],
+              {
+                hour: "2-digit",
+                minute:
+                  "2-digit",
+              }
+            ),
+
+          status: "delivered",
+        };
+        if (!isCurrentChat) {
+          return;
+        }
+        setMessages((prev) => [
+          ...prev,
+          incomingMessage,
+        ]);
+
+        // seen emit
+        if (data.senderId !== currentUserId) {
+
+          socket.emit(
+            "message_seen",
+            {
+              senderId:
+                data.senderId,
+
+              receiverId:
+                currentUserId,
+
+              messageId:
+                data.id,
+            }
+          );
+
+        }
+
+      }
+    );
+
+    // seen listener
+    socket.on(
+      "message_seen",
+      ({ messageId }) => {
+
+        setMessages((prev) =>
+          prev.map((msg) => {
+
+            if (
+              msg.id === messageId
+            ) {
+
+              return {
+                ...msg,
+                status: "read",
+              };
+            }
+
+            return msg;
+          })
+        );
+
+      }
+    );
+
+
+    socket.on(
+      "typing",
+      ({
+        senderId,
+        isTyping,
+      }) => {
+console.log("istyp,ing",senderId)
+        if (
+          senderId === receiverId
+        ) {
+
+          setIsTyping(isTyping);
+
+        }
+
+      }
+    );
+    return () => {
+
+      socket.off(
+        "private_message"
+      );
+
+      socket.off(
+        "message_seen"
+      );
+      socket.off("typing");
+    };
+
   }, []);
 
   // Simulate typing indicator after send
@@ -136,25 +354,64 @@ export default function ChatPanel() {
   };
 
   const sendMessage = () => {
-    const trimmed = input.trim();
+
+    const trimmed =
+      input.trim();
+
     if (!trimmed) return;
 
-    const msg: Message = {
-      id: Date.now().toString(),
+    const localMessage: Message = {
+      id:
+        Date.now().toString(),
+
       text: trimmed,
+
       fromMe: true,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+
+      time:
+        new Date()
+          .toLocaleTimeString(
+            [],
+            {
+              hour: "2-digit",
+              minute:
+                "2-digit",
+            }
+          ),
+
       status: "sent",
     };
 
-    setMessages((prev) => [...prev, msg]);
+    // local UI update
+    setMessages((prev) => [
+      ...prev,
+      localMessage,
+    ]);
+
+    // socket emit
+    socket.emit(
+      "private_message",
+      {
+        senderId:
+          currentUserId,
+
+        receiverId,
+
+        message: trimmed,
+      }
+    );
+
     setInput("");
 
     setTimeout(() => {
-      flatRef.current?.scrollToEnd({ animated: true });
+
+      flatRef.current
+        ?.scrollToEnd({
+          animated: true,
+        });
+
     }, 80);
 
-    simulateReply();
   };
 
   const typingAnim = useRef(new Animated.Value(0)).current;
@@ -254,7 +511,24 @@ export default function ChatPanel() {
           <View style={styles.inputWrap}>
             <TextInput
               value={input}
-              onChangeText={setInput}
+              onChangeText={(text) => {
+
+                setInput(text);
+
+                socket.emit(
+                  "typing",
+                  {
+                    senderId:
+                      currentUserId,
+
+                    receiverId,
+
+                    isTyping:
+                      text.length > 0,
+                  }
+                );
+
+              }}
               placeholder="Type a message..."
               placeholderTextColor="rgba(255,255,255,0.22)"
               style={styles.textInput}

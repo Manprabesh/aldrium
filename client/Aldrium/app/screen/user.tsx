@@ -15,6 +15,7 @@ type VibeType = "Introvert" | "Extrovert" | "Ambivert";
 type MindsetType = "Creative" | "Analytical" | "Spiritual" | "Hustler";
 type LocationFilter = "Nearby" | "State" | "Country" | "Worldwide";
 type PersonalityFilter = "All" | "Online" | "Creative" | "Hustler" | "Spiritual";
+import { useRouter } from "expo-router";
 
 interface User {
   id: string;
@@ -141,21 +142,44 @@ function AnimatedMatchBar({ percentage }: { percentage: number }) {
     </View>
   );
 }
-
+import { useEffect } from "react";
 // ── UserCard ───────────────────────────────────────────
 function UserCard({ user }: { user: MatchUser; }) {
-  console.log("interests",user.interests)
+  const router = useRouter();
+
+  console.log("interests", user.interests)
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const [followed, setFollowed] = useState(false);
   const color = getMatchColor(user.matchPercentage);
   const label = getMatchLabel(user.matchPercentage);
+ useEffect(() => {
+  setFollowed(user.following ?? false);
+}, [user.following]);
   // const mutual = getMutualCount(user);
   // const distLabel = user.distance < 1000
   //   ? `${user.distance} km`
   //   : `${(user.distance / 1000).toFixed(1)}k km`;
 
   const onPressIn = () => Animated.spring(scaleAnim, { toValue: 0.975, useNativeDriver: true }).start();
-  const onPressOut = () => Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }).start();
+  const onPressOut = () => {
+    Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }).start();
+    // router.push(`/(tabs)/profile?query=${user}`)
+    router.push({
+      pathname: "/screen/userProfile",
+      params: {
+        userId: user.email,
+      },
+    });
+
+  };
+  const navigateText = () => {
+    console.log("odisjfo")
+    router.push({
+      pathname: "/screen/text/",
+      params: { id: user.email, name: user.name, avatar: user.avatar, online: "true" },
+    } as any)
+  }
+
 
   return (
     <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
@@ -165,10 +189,10 @@ function UserCard({ user }: { user: MatchUser; }) {
         <View style={styles.mainRow}>
 
           {/* Avatar */}
-          {/* <View style={styles.avatarWrapper}>
-            <Image source={{ uri: user.avatar }} style={styles.avatar} />
-            <View style={[styles.onlineDot, { backgroundColor: user.available ? "#4ADE80" : "#3a3a50" }]} />
-          </View> */}
+          <View style={styles.avatarWrapper}>
+            <Image source={user?.avatar ? { uri: user.avatar } : undefined} style={styles.avatar} />
+            {/* <View style={[styles.onlineDot, { backgroundColor: user.available ? "#4ADE80" : "#3a3a50" }]} /> */}
+          </View>
 
           {/* Center info */}
           <View style={styles.centerInfo}>
@@ -213,9 +237,9 @@ function UserCard({ user }: { user: MatchUser; }) {
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.chatBtn}>
+            <TouchableOpacity style={styles.chatBtn} onPress={() => navigateText()}>
               <Text style={styles.chatIcon}>💬</Text>
-              <Text style={styles.chatLabel}>Chat</Text>
+              <Text style={styles.chatLabel} >Chat</Text>
             </TouchableOpacity>
           </View>
 
@@ -230,8 +254,8 @@ function UserCard({ user }: { user: MatchUser; }) {
             // console.log
             // const isMutual = MY_INTERESTS.includes(tag);
             return (
-              <View key={tag} style={[styles.tag,  styles.tagMutual]}>
-                <Text style={[styles.tagText,  styles.tagTextMutual]}>{tag}</Text>
+              <View key={tag} style={[styles.tag, styles.tagMutual]}>
+                <Text style={[styles.tagText, styles.tagTextMutual]}>{tag}</Text>
               </View>
             );
           })}
@@ -251,8 +275,8 @@ function UserCard({ user }: { user: MatchUser; }) {
 export default function UserList() {
   const [locationFilter, setLocationFilter] = useState<LocationFilter>("Worldwide");
   const [personalityFilter, setPersonalityFilter] = useState<PersonalityFilter>("All");
-  const savedUser = useBear(s=>s.users);
- console.log("Saved user -------",savedUser);
+  const savedUser = useBear(s => s.users);
+  console.log("Saved user -------", savedUser);
 
   const withScores: UserWithScore[] = DUMMY_USERS.map((u) => ({
     ...u,
@@ -314,14 +338,15 @@ export default function UserList() {
         </ScrollView>
       </View>
       <FlatList
-          data={savedUser}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) =>{ 
-            // console.log("items ->",item.length)
-            return <UserCard user={item}/>}}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 40, gap: 12 }}
-        />
+        data={savedUser}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => {
+          // console.log("items ->",item.length)
+          return <UserCard user={item} />
+        }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 40, gap: 12 }}
+      />
       {/* List */}
       {/* {filtered.length === 0 ? (
         <View style={styles.emptyState}>
@@ -384,11 +409,11 @@ const styles = StyleSheet.create({
     height: 40,
     justifyContent: "center",
     alignItems: "center",
-    width:100,
+    width: 100,
     padding: 100
   },
   filterChipActive: { backgroundColor: "rgba(108,99,255,0.2)", borderColor: "rgba(108,99,255,0.5)" },
-  filterText: { color: "rgba(255,255,255,0.38)", fontSize: 13, fontWeight: "600", padding:1 },
+  filterText: { color: "rgba(255,255,255,0.38)", fontSize: 13, fontWeight: "600", padding: 1 },
   filterTextActive: { color: "#C4BFFF" },
 
   // Card

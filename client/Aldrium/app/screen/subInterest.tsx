@@ -11,6 +11,9 @@ import {
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 
+
+//-----------Zustand-------------
+import { setProfile } from "@/store/user";
 // ─── Data ────────────────────────────────────────────────────────────────────
 
 const SUB_INTERESTS: Record<string, { category: string; items: string[] }[]> = {
@@ -192,12 +195,18 @@ function CategorySection({
   );
 }
 
+// ----------------Set up profile --------------------
+
+
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function SubInterests() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  console.log("params",params)
+  console.log("params", params)
+
+  const updateProfile = setProfile((s)=>s.saveProfile);
+  const readProfile = setProfile((s)=>s.profile);
 
   // Accept either a single interestId or array of selected interest ids
   // e.g. /sub-interests?ids=1,3,6
@@ -235,6 +244,15 @@ export default function SubInterests() {
       groups: SUB_INTERESTS[id] ?? [],
     }))
     .filter((s) => s.groups.length > 0);
+
+  const setUpProfile = () => {
+    console.log("setting profile", selected);
+    // updateProfile({interest:selected})
+    updateProfile({ interest: Array.from(selected) });
+
+    console.log("reading profile",readProfile);
+    router.replace("/screen/profile")
+  }
 
   return (
     <View style={styles.root}>
@@ -302,7 +320,8 @@ export default function SubInterests() {
           <TouchableOpacity
             style={[styles.ctaBtn, count === 0 && styles.ctaBtnDisabled]}
             disabled={count === 0}
-            onPress={() => router.replace("/screen/profile")}
+            // onPress={() => console.log("selected",selected)}
+            onPress={() => setUpProfile()}
             activeOpacity={0.85}
           >
             <Text style={styles.ctaBtnText}>

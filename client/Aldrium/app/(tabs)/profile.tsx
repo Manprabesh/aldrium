@@ -1,24 +1,25 @@
-import React, { useRef, useEffect, useState } from "react";
+import { ResizeMode, Video } from "expo-av";
+import * as ImagePicker from "expo-image-picker";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useEffect, useRef, useState, useCallback } from "react";
+import { useFocusEffect } from "@react-navigation/native";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
+  Alert,
   Animated,
-  TouchableOpacity,
-  Image,
   Dimensions,
+  Image,
   Platform,
   StatusBar,
-  Alert,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from "react-native";
-import { useRouter } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
-import { Video, ResizeMode } from "expo-av";
-
 const { width } = Dimensions.get("window");
 const COVER_H = 220;
 const GRID_SIZE = (width - 4) / 3;
+
+import { getUserProfile, uploadProfileImg, saveImgToDB, getUserFollowerAndFollowing } from "../utils/api";
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 
@@ -299,7 +300,7 @@ const uploadStyles = StyleSheet.create({
 
 // ─── Avatar With Edit ─────────────────────────────────────────────────────────
 
-function AvatarWithEdit({ uri, onPress }: { uri: string; onPress: () => void }) {
+function AvatarWithEdit({ uri, onPress }: { uri: string | null; onPress: () => void }) {
   const pressAnim = useRef(new Animated.Value(1)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -319,7 +320,15 @@ function AvatarWithEdit({ uri, onPress }: { uri: string; onPress: () => void }) 
     >
       <Animated.View style={[styles.avatarRingOuter, { transform: [{ scale: pressAnim }] }]}>
         <Animated.View style={[styles.avatarPulseRing, { transform: [{ scale: pulseAnim }] }]} />
-        <Image source={{ uri }} style={styles.avatarImage} />
+
+        <Image
+          source={
+            uri
+              ? { uri }
+              : { uri: "https://i.pravatar.cc/300?img=47" }
+          }
+          style={styles.avatarImage}
+        />
         <View style={styles.avatarEditBadge}>
           <Text style={styles.avatarEditIcon}>✏️</Text>
         </View>
@@ -467,15 +476,91 @@ function AboutRow({ icon, label, value, highlight }: {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
+import { userData } from "@/store/user";
+
 export default function ProfileView() {
   const router = useRouter();
+  const params = useLocalSearchParams();
+
+  const currentUserEmail = userData(s => s.user.email);
+  console.log("current user", currentUserEmail)
+  const userId = params.userId as string | undefined;
+
+  // const user = params.query ? JSON.parse(params.query as string) : null;
+
+  console.log("local params", userId);
+  useEffect(() => {
+
+    const identifier = userId || currentUserEmail;
+    async function getUserprofileData() {
+
+
+      if (!identifier) return;
+
+      const response = await getUserProfile(identifier);
+
+      if (response?.success) {
+
+        const profile = response.profile;
+        console.log("---------------------------------------------------")
+        console.log(profile);
+
+        setAvatar(profile?.profilePhotoURL || "");
+        // setName(profile?.email || "");
+        setUserame(profile?.userName || "");
+        setInterest(profile?.interests || []);
+        setBio(profile?.bio || "");
+        // setFollowersCount(profile?.followersCount || 0);
+        // setFollowingCout(profile?.followingCount || 0);
+      }
+    }
+
+    async function getFollowerAndFollowing() {
+      if (!identifier) return;
+      const response = await getUserFollowerAndFollowing(identifier);
+      if (response?.success) {
+
+        setFollowersCount(response?.followersCount || 0);
+        setFollowingCout(response?.followingCount || 0);
+      }
+    }
+
+
+    getUserprofileData();
+    getFollowerAndFollowing();
+
+    return () => {
+      router.setParams({
+        userId: undefined,
+      });
+    };
+
+  }, [currentUserEmail, userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+
+      return () => {
+        router.setParams({
+          userId: "",
+        });
+      };
+
+    }, [])
+  );
   const scrollY = useRef(new Animated.Value(0)).current;
   const masterFade = useRef(new Animated.Value(0)).current;
   const fabScale = useRef(new Animated.Value(0)).current;
 
   const [activeTab, setActiveTab] = useState<"photos" | "about">("photos");
   const [uploadMenuVisible, setUploadMenuVisible] = useState(false);
-  const [avatar, setAvatar] = useState(USER_INITIAL.avatar);
+  const [avatar, setAvatar] = useState<string | null>(USER_INITIAL.avatar);
+  const [userName, setUserame] = useState<string | null>(USER_INITIAL.username)
+  const [name, setName] = useState<string | null>(USER_INITIAL.name);
+  const [followingCount, setFollowingCout] = useState<number>(0);
+  const [followersCount, setFollowersCount] = useState<number>(0);
+  const [interest, setInterest] = useState<string[] | null>(USER_INITIAL.interests);
+  const [bio, setBio] = useState<string | null>(USER_INITIAL.bio)
   const [photos, setPhotos] = useState<string[]>(USER_INITIAL.photos);
   const [toastMessage, setToastMessage] = useState("");
   const [toastVisible, setToastVisible] = useState(false);
@@ -486,6 +571,8 @@ export default function ProfileView() {
       Animated.spring(fabScale, { toValue: 1, damping: 14, stiffness: 180, useNativeDriver: true }).start();
     }, 600);
   }, []);
+
+
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -513,7 +600,48 @@ export default function ProfileView() {
       setAvatar(result.assets[0].uri);
       showToast("Profile photo updated!");
     }
-  };
+
+
+    const formData = new FormData();
+    console.log("profile phot", result?.assets?.[0]?.uri)
+
+    if (result.assets?.[0]) {
+      formData.append("avatar", {
+        uri: result.assets[0].uri,
+        name: "profile.jpeg",
+        type: "image/jpeg",
+      } as any);
+    }
+
+    const fileName = result?.assets?.[0]?.uri?.split("/").pop() || "profile.jpeg";
+    const contentType = result?.assets?.[0]?.mimeType || "image/jpeg";
+    const credentail = { fileName, email: currentUserEmail, contentType }
+
+    if (result?.assets?.[0]?.uri) {
+      const imageResponse = await fetch(result?.assets?.[0]?.uri);
+      const blob = await imageResponse.blob();
+      const response = await uploadProfileImg(credentail);
+
+      console.log("image response", response)
+      if (response?.success) {
+        const awsResponse = await fetch(response.url, {
+          method: "PUT",
+          body: blob,
+          headers: {
+            "Content-Type": contentType,
+          },
+        });
+
+        console.log("aws", awsResponse)
+        const saveImg = await saveImgToDB({ email: currentUserEmail });
+        console.log("saveIMG", saveImg?.data.url)
+        if (saveImg?.data?.url) {
+          setAvatar(saveImg.data.url);
+        }
+      }
+    };
+
+  }
 
   const handlePickImage = async () => {
     const granted = await requestPermission("library");
@@ -528,6 +656,11 @@ export default function ProfileView() {
       showToast(`${uris.length} photo${uris.length > 1 ? "s" : ""} added!`);
       setActiveTab("photos");
     }
+
+
+
+
+
   };
 
   const handlePickVideo = async () => {
@@ -607,47 +740,50 @@ export default function ProfileView() {
           <Animated.View style={{ transform: [{ scale: avatarScale }] }}>
             <AvatarWithEdit uri={avatar} onPress={handleChangeAvatar} />
           </Animated.View>
-          <View style={styles.identityActions}>
-            <ActionButton label="Connect" icon="＋" primary delay={300} />
-            <ActionButton label="Message" icon="✉" delay={360}
-              onPress={() => router.push("/messages" as any)} />
-            <TouchableOpacity style={styles.moreActionBtn}>
-              <Text style={styles.moreActionIcon}>⋯</Text>
-            </TouchableOpacity>
-          </View>
+          {
+            currentUserEmail === name ? "" :
+              <View style={styles.identityActions}>
+                <ActionButton label="Connect" icon="＋" primary delay={300} />
+                <ActionButton label="Message" icon="✉" delay={360}
+                  onPress={() => router.push("/messages" as any)} />
+                <TouchableOpacity style={styles.moreActionBtn}>
+                  <Text style={styles.moreActionIcon}>⋯</Text>
+                </TouchableOpacity>
+              </View>
+          }
         </View>
 
         {/* Bio */}
         <Animated.View style={[styles.bioSection, { opacity: masterFade }]}>
-          <View style={styles.nameRow}>
-            <Text style={styles.displayName}>{USER_INITIAL.name}</Text>
+          {/* <View style={styles.nameRow}>
+            <Text style={styles.displayName}>{name}</Text>
             <View style={styles.verifiedBadge}><Text style={styles.verifiedIcon}>✓</Text></View>
-          </View>
-          <Text style={styles.usernameText}>{USER_INITIAL.username}</Text>
+          </View> */}
+          <Text style={styles.usernameText}>{userName}</Text>
           <View style={styles.metaRow}>
             <View style={styles.metaItem}>
               <Text style={styles.metaIcon}>📍</Text>
               <Text style={styles.metaText}>{USER_INITIAL.location}</Text>
             </View>
             <View style={styles.metaDot} />
-            <View style={styles.metaItem}>
+            {/* <View style={styles.metaItem}>
               <Text style={styles.metaIcon}>🔗</Text>
               <Text style={[styles.metaText, styles.metaLink]}>{USER_INITIAL.website}</Text>
-            </View>
+            </View> */}
           </View>
           <Text style={styles.bioText}>{USER_INITIAL.bio}</Text>
           <View style={styles.quoteBox}>
             <Text style={styles.quoteMarkL}>"</Text>
-            <Text style={styles.quoteText}>{USER_INITIAL.quote}</Text>
+            <Text style={styles.quoteText}>{bio}</Text>
             <Text style={styles.quoteMarkR}>"</Text>
           </View>
         </Animated.View>
 
         {/* Stats */}
         <Animated.View style={[styles.statsRow, { opacity: masterFade }]}>
-          <StatCard value={USER_INITIAL.stats.followers} label="Followers" delay={200} />
+          <StatCard value={followersCount} label="Followers" delay={200} />
           <View style={styles.statDivider} />
-          <StatCard value={USER_INITIAL.stats.following} label="Following" delay={260} />
+          <StatCard value={followingCount} label="Following" delay={260} />
           <View style={styles.statDivider} />
           <StatCard value={USER_INITIAL.stats.Rating} label="Rating" delay={320} />
         </Animated.View>
@@ -656,7 +792,7 @@ export default function ProfileView() {
         <Animated.View style={[styles.section, { opacity: masterFade }]}>
           <SectionHead title="Interests" />
           <View style={styles.chipsWrap}>
-            {USER_INITIAL.interests.map((tag, i) => (
+            {interest?.map((tag, i) => (
               <InterestChip key={tag} label={tag} delay={300 + i * 50} />
             ))}
           </View>

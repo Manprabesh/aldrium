@@ -1,20 +1,26 @@
-import React, { useState, useRef, useEffect } from "react";
+import * as ImagePicker from "expo-image-picker";
+import { useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import {
-    View,
+    Alert,
+    Animated,
+    Dimensions,
+    Image,
+    Platform,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
-    StyleSheet,
-    ScrollView,
-    Animated,
-    Platform,
-    StatusBar,
-    Image,
-    Dimensions,
-    Alert,
+    View,
 } from "react-native";
-import { useRouter } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
+
+import { createProfile } from "../utils/api";
+
+
+//-----------Zustand-------------
+import { setProfile, userData } from "@/store/user";
 
 const { width } = Dimensions.get("window");
 const COVER_HEIGHT = 200;
@@ -91,24 +97,27 @@ function SectionHeader({ title, delay = 0 }: { title: string; delay?: number }) 
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
+import { saveImgToDB, uploadProfileImg } from "../utils/api";
 
 export default function ProfileSetup() {
     const router = useRouter();
 
     const [coverPhoto, setCoverPhoto] = useState<string | null>(null);
-    const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+    const [profilePhoto, setProfilePhoto] = useState<string | null>("");
     const [name, setName] = useState("");
     const [username, setUsername] = useState("");
-    const [bio, setBio] = useState("");
+    const [bio, setBio] = useState("sdsdsds");
     const [quote, setQuote] = useState("");
     const [location, setLocation] = useState("");
     const [website, setWebsite] = useState("");
-
+    const [mimeType, setMimeType] = useState<string>("")
     // Animations
     const headerFade = useRef(new Animated.Value(0)).current;
     const contentSlide = useRef(new Animated.Value(30)).current;
     const contentFade = useRef(new Animated.Value(0)).current;
     const profileRingScale = useRef(new Animated.Value(0.7)).current;
+    const userId = userData((s) => s.user.email);
+    console.log("user id",userId)
 
     useEffect(() => {
         Animated.sequence([
@@ -120,9 +129,13 @@ export default function ProfileSetup() {
             ]),
         ]).start();
     }, []);
+    const readProfile = setProfile((s) => s.profile);
+    const updateProfile = setProfile((s) => s.saveProfile);
+    const setId = userData((s) => s.setUser);
 
     const pickImage = async (type: "cover" | "profile") => {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        console.log("statuss", status)
         if (status !== "granted") {
             Alert.alert("Permission needed", "Please allow access to your photo library.");
             return;
@@ -131,20 +144,90 @@ export default function ProfileSetup() {
             mediaTypes: ['images'],
 
         });
+
         if (!result.canceled && result.assets[0]) {
             type === "cover"
                 ? setCoverPhoto(result.assets[0].uri)
-                : setProfilePhoto(result.assets[0].uri);
+                : setProfilePhoto(result.assets[0].uri)
+
+            updateProfile({ avatar: result.assets[0].uri })
+
+            setMimeType(result.assets[0].mimeType ?? 'image/jpeg');
+            // console.log("blobb", blob)
+            // console.log("formmm ->", formData);
         }
     };
 
     const isComplete = name.trim().length > 0 && username.trim().length > 0 && quote.trim().length > 0;
 
-    const saveProfile = () => {
+    //zustandd set prodile --------------
+
+
+
+    const saveProfile = async () => {
         if (!isComplete) return;
+        //  router.push("/(tabs)" as any);
+
         // TODO: send to backend
-        console.log({ name, username, bio, quote, location, website, profilePhoto, coverPhoto });
-        router.push("/(tabs)" as any);
+        console.log("buiiii", quote)
+        // updateProfile({ userName: username, bio: quote });
+        console.log("---")
+        console.log({ name, username, quote, location, website, profilePhoto, coverPhoto });
+        console.log("reading profile data", readProfile);
+
+        // process.exit()
+
+        const formData = new FormData();
+        console.log("profile phot", profilePhoto)
+
+        formData.append("avatar", {
+            uri: profilePhoto,
+            name: "profile.jpeg",
+            type: "image/jpeg",
+        } as any);
+
+        const fileName = profilePhoto?.split("/").pop() || "profile.jpeg";
+        ;
+        const credentail = { fileName, email: readProfile.email, contentType: mimeType }
+
+
+        const profileResponse = await createProfile({
+            email: readProfile.email, userName: username, bio: quote,
+            interest: readProfile.interest
+        });
+        console.log("setup profile ", profileResponse)
+        // // router.push("/(tabs)" as any);
+        if (profileResponse?.success) {
+            setId({id:profileResponse.id})
+        }
+
+        if (profilePhoto) {
+
+            const imageResponse = await fetch(profilePhoto);
+            const blob = await imageResponse.blob();
+            const response = await uploadProfileImg(credentail);
+
+            console.log("image response", response)
+            if (response?.success) {
+                const awsResponse = await fetch(response.url, {
+                    method: "PUT",
+                    body: blob,
+                    headers: {
+                        "Content-Type": mimeType,
+                    },
+                });
+
+                console.log("aws", awsResponse)
+                const saveImg = await saveImgToDB({ email: readProfile.email });
+                console.log("saveIMG", saveImg)
+         router.push("/(tabs)" as any);
+
+            }
+        }
+
+
+
+
     };
 
     return (
@@ -152,7 +235,7 @@ export default function ProfileSetup() {
             <StatusBar barStyle="light-content" />
 
             {/* BG layers */}
-            <View style={styles.bgTop} />
+            {/* <View style={styles.bgTop} /> */}
             <View style={styles.bgBottom} />
 
             {/* Tab bar */}
@@ -222,7 +305,7 @@ export default function ProfileSetup() {
                     />
                     <TextInput
                         // label="USERNAME"
-                         style={styles.text}
+                        style={styles.text}
                         value={username}
                         onChangeText={(t) => setUsername(t.replace(/\s+/g, ''))}
                         placeholder="e.g. alexrivera"
@@ -235,7 +318,7 @@ export default function ProfileSetup() {
 
                     {/* Quote card */}
                     <Animated.View style={[styles.quoteBlock, { opacity: contentFade }]}>
-                        <Text style={styles.quoteDecorLeft}>"</Text>
+                        {/* <Text style={styles.quoteDecorLeft}>"</Text> */}
                         <TextInput
                             value={quote}
                             onChangeText={setQuote}
@@ -245,7 +328,7 @@ export default function ProfileSetup() {
                             maxLength={120}
                             style={styles.quoteInput}
                         />
-                        <Text style={styles.quoteDecorRight}>"</Text>
+                        {/* <Text style={styles.quoteDecorRight}>"</Text> */}
                         <Text style={styles.quoteCharCount}>{quote.length}/120</Text>
                     </Animated.View>
 
@@ -293,7 +376,7 @@ const styles = StyleSheet.create({
         bottom: 0,
         left: 0,
         right: 0,
-        top: COVER_HEIGHT + 60,
+        top: 0,
         backgroundColor: "#160A3A",
     },
 
@@ -407,7 +490,7 @@ const styles = StyleSheet.create({
     profileEditBadge: {
         position: "absolute",
         bottom: 2,
-        right: 2,
+        right: 4,
         width: 22,
         height: 22,
         borderRadius: 11,
@@ -529,8 +612,8 @@ const styles = StyleSheet.create({
         borderRadius: 16,
         padding: 20,
         borderWidth: 1,
-        marginTop:3,
-        marginBottom:5
+        marginTop: 3,
+        marginBottom: 5
     },
     // Quote
     quoteBlock: {
@@ -538,9 +621,10 @@ const styles = StyleSheet.create({
         borderRadius: 16,
         borderWidth: 1,
         borderColor: "rgba(108,71,255,0.25)",
-        padding: 20,
-        paddingTop: 28,
-        paddingBottom: 32,
+        padding: 1,
+        height: 200,
+        // paddingTop: 28,
+        // paddingBottom: 32,
         position: "relative",
         marginBottom: 24,
     },
@@ -564,10 +648,10 @@ const styles = StyleSheet.create({
     },
     quoteInput: {
         color: "#E8E0FF",
-        fontSize: 16,
+        fontSize: 12,
         fontStyle: "italic",
         lineHeight: 26,
-        textAlign: "center",
+        // textAlign: "center",
         minHeight: 60,
         fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
     },

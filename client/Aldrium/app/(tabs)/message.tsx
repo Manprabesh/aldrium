@@ -13,8 +13,15 @@ import {
   Dimensions,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { io } from "socket.io-client";
 
 const { width } = Dimensions.get("window");
+const socket = io(
+  "http://10.221.212.191:3000",
+  {
+    transports: ["websocket"],
+  }
+);
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 
@@ -23,6 +30,27 @@ export const USERS = [
     id: "1",
     name: "Aria Patel",
     username: "ariapatel",
+    avatar: "https://i.pravatar.cc/150?img=47",
+    lastMessage: "That sounds amazing! When are you free?",
+    time: "2m",
+    unread: 3,
+    // online: true,
+  },
+  {
+    id: "6a171463f7488e363b0d8554",
+    name: "Akash",
+    username: "akash",
+    avatar: "https://i.pravatar.cc/150?img=47",
+    lastMessage: "That sounds amazing! When are you free?",
+    time: "2m",
+    unread: 3,
+    online: true,
+
+  },
+  {
+    id: "6a17150ff7488e363b0d8555",
+    name: "manprabesh",
+    username: "manprabesh",
     avatar: "https://i.pravatar.cc/150?img=47",
     lastMessage: "That sounds amazing! When are you free?",
     time: "2m",
@@ -37,7 +65,7 @@ export const USERS = [
     lastMessage: "Just sent you the files 📎",
     time: "18m",
     unread: 0,
-    online: true,
+    // online: true,
   },
   {
     id: "3",
@@ -100,6 +128,7 @@ export const USERS = [
     online: false,
   },
 ];
+
 
 // ─── Active Story Row ─────────────────────────────────────────────────────────
 
@@ -221,16 +250,98 @@ function MessageRow({
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-
+import { userData } from "@/store/user";
 export default function MessagesInbox() {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const headerFade = useRef(new Animated.Value(0)).current;
+  const currentUserId = userData((s) => s.user.id);
 
   useEffect(() => {
-    Animated.timing(headerFade, { toValue: 1, duration: 500, useNativeDriver: true }).start();
+
+    Animated.timing(headerFade, {
+      toValue: 1,
+      duration: 500,
+      useNativeDriver: true,
+    }).start();
+
+    socket.on("connect", () => {
+      console.log(
+        "SOCKET CONNECTED:",
+        socket.id
+      );
+    });
+
+    socket.on(
+      "connect_error",
+      (err) => {
+        console.log(
+          "SOCKET ERROR:",
+          err.message
+        );
+      }
+    );
+
+    // register user
+    socket.emit(
+      "register",
+      currentUserId
+    );
+
+    // receive private message
+    socket.on(
+      "private_message",
+      (data: any) => {
+
+        console.log(
+          "NEW MESSAGE:",
+          data
+        );
+
+      }
+    );
+
+    // online users
+    socket.on(
+      "online_users",
+      (users) => {
+
+        console.log(
+          "ONLINE:",
+          users
+        );
+
+      }
+    );
+
+    // typing
+    socket.on(
+      "typing",
+      (data) => {
+
+        console.log(
+          "TYPING:",
+          data
+        );
+
+      }
+    );
+
+    return () => {
+
+      socket.off("private_message");
+
+      socket.off("online_users");
+
+      socket.off("typing");
+
+    };
+
   }, []);
 
+  useEffect(() => {
+
+  }, [])
   const filtered = USERS.filter(
     (u) =>
       u.name.toLowerCase().includes(search.toLowerCase()) ||

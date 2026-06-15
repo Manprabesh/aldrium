@@ -12,40 +12,42 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import useBear from "@/store/user";
+import { userData } from "@/store/user";
+import { queryUser } from "../utils/api";
 
 export default function HomeScreen() {
-  const savedUser = useBear(s=>s.savedUser);
+  const savedUser = useBear(s => s.savedUser);
+  const userEmail = userData(s=>s.user.email)
+  const [query, setQuery] = useState("");
 
   const router = useRouter();
   async function searchItem(title: string) {
-    console.log("searching item")
+    console.log("searching item", query)
     try {
-      const response = await fetch(
-        "http://192.168.93.191:3000/api/v1/get-vector",
-        {
-          method: "GET",
-          credentials: "include",
-          headers: {
-            "Content-Type": "application/json",
-          },
-        }
-      );
+      const response = await queryUser({ query: query,email:userEmail })
 
-      const data = await response.json();
-
-      console.log(data.results);
-      data.results.map((i:any)=>{
-        console.log(i)
-      })
-      console.log("------")
-      savedUser(data.results)
-
-      router.push("/screen/user")
-      if (title) {
-        console.log("the title is", title);
-      } else {
-        console.log("searching user", query);
+      if (!response?.success) {
+        console.log("something went wrong");
+        return;
       }
+      else {
+
+        console.log(response.results);
+        response.results.map((i: any) => {
+          console.log(i)
+        })
+
+        console.log("----");
+        savedUser(response.results)
+  
+        router.push("/screen/user")
+        if (title) {
+          console.log("the title is", title);
+        } else {
+          console.log("searching user", query);
+        }
+      }
+
     } catch (error) {
       console.error("error while fetching user", error)
     }
@@ -60,7 +62,6 @@ export default function HomeScreen() {
     }
   }
 
-  const [query, setQuery] = useState("");
   return (
     <View style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
