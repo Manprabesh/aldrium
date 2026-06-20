@@ -1,7 +1,7 @@
 import axios from "axios";
 import * as SecureStore from "expo-secure-store";
 const authURL = "http://13.202.87.170/api/v1/auth";
-const profileURL = "http://10.108.186.191:3003/api/v1"
+const profileURL = "http://10.50.8.191:3003/api/v1"
 
 type RegisterCredentials = {
     email: string;
@@ -86,6 +86,7 @@ export const login = async (credentials: RegisterCredentials): Promise<loginResp
         const response = await axios.post<loginResponse>(`${authURL}/login`, credentials);
         console.log("otp response", response.data);
         if (!response?.data.success) {
+            console.log("response error", response)
             throw new Error(response.data.message)
         }
         await SecureStore.setItemAsync("accessToken", response.data.accessToken);
