@@ -3,15 +3,23 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet } from "react-nativ
 import { useRouter } from "expo-router";
 import { login, checkProfile } from "../utils/api";
 import * as SecureStore from "expo-secure-store";
-
+import ErrorHandler from "../components/error/error";
 //-----------Zustand-------------
 import { setProfile, userData } from "@/store/user";
+
+type errorBody = {
+  status: boolean;
+  meessage: string;
+}
 
 export default function Login() {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showErr, setShowErr] = useState<errorBody>({ status: false, meessage: "" })
+
+
   const updateProfile = setProfile((s) => s.saveProfile);
   const setUserEmail = userData((s) => s.setUser);
 
@@ -20,47 +28,39 @@ export default function Login() {
       // router.replace("/(tabs)/profile");
 
       if (!email || !password) {
+        setShowErr({ status: true, meessage: "Enter email and password" })
         return;
       }
       else {
         const accessToken = await SecureStore.getItemAsync("accessToken");
         const refreshToken = await SecureStore.getItemAsync("refreshToken");
-        console.log("accesstoken",accessToken)
-        console.log("refreshToken",refreshToken)
-        const token: string | null = null;
-        if (!token) {
-          console.log("token", token)
-          const credentails = { email, password }
-          const response = await login(credentails);
-          console.log("response", response)
-          if (!response?.success) {
-            return;
-          }
-          else {
-            //Account has not setup yet
-            setUserEmail({ email: email })
 
-            // router.replace("/(tabs)/profile");
-            // router.replace("/screen/user");
-            const isVerified = await verifyProfile();
-            if (isVerified) {
-              router.replace("/(tabs)/profile");
+        console.log("accesstoken", accessToken)
+        console.log("refreshToken", refreshToken)
 
-            } else {
-
-              updateProfile({ email: email })
-              router.replace("/screen/interest");
-            }
-
-            /**
-             * Call an api to check -> if (user profile exist)
-             * if(!)=>route to /screen/interest
-             * else = /screen/user
-             *  */
-          }
-        } else {
-          router.replace("/(tabs)/profile");
+        const credentails = { email, password }
+        const response = await login(credentails);
+        console.log("response", response)
+        if (!response?.success) {
+          setShowErr({ status: true, meessage: "Something went wrong" })
+          return;
         }
+        else {
+          //Account has not setup yet
+          setUserEmail({ email: email })
+
+          // router.replace("/(tabs)/profile");
+          // router.replace("/screen/user");
+          const isVerified = await verifyProfile();
+          if (isVerified) {
+            router.replace("/(tabs)/profile");
+
+          } else {
+            updateProfile({ email: email })
+            router.replace("/screen/interest");
+          }
+        }
+
       }
 
       async function verifyProfile() {
@@ -103,6 +103,13 @@ export default function Login() {
         value={password}
         onChangeText={setPassword}
       />
+
+      {
+        showErr.status &&
+        <ErrorHandler
+          body={showErr.meessage}
+        />
+      }
 
       <TouchableOpacity style={styles.button} onPress={handleLogin}>
         <Text style={styles.buttonText}>Login</Text>
